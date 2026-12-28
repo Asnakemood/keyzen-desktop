@@ -1,0 +1,25 @@
+name: relay-import
+
+on:
+  push:
+    paths:
+      - '.github/workflows/relay-import.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Import clean Rust/Qt history
+        run: |
+          set -euo pipefail
+          git clone --single-branch --branch relay-keyzen-desktop-20261229 https://gitee.com/asnakemood/tice-calc.git /tmp/relay
+          git -C /tmp/relay log --oneline -8
+          git fetch /tmp/relay relay-keyzen-desktop-20261229:refs/heads/relay-import
+          git log --oneline -8 relay-import
+          git push --force origin refs/heads/relay-import:refs/heads/feat/desktop-client

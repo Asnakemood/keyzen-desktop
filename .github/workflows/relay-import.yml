@@ -1,4 +1,4 @@
-# retry: import five clean commits without workflow files
+# retry 3: fast-forward cleaned history and drop legacy C bridge
 name: relay-import
 
 on:
@@ -25,10 +25,10 @@ jobs:
             clone_rc=$?
             echo "clone exit: $clone_rc"
             if [ "$clone_rc" -eq 0 ]; then
-              git -C /tmp/relay log --oneline -8 2>&1
+              git -C /tmp/relay log --oneline -10 2>&1
               git fetch /tmp/relay relay-keyzen-desktop-20261229:refs/heads/relay-import 2>&1
               echo "fetch exit: $?"
-              git log --oneline -8 relay-import 2>&1
+              git log --oneline -10 relay-import 2>&1
               git push --force origin refs/heads/relay-import:refs/heads/feat/desktop-client 2>&1
               echo "push exit: $?"
             fi

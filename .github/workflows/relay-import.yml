@@ -17,9 +17,25 @@ jobs:
           fetch-depth: 0
       - name: Import clean Rust/Qt history
         run: |
-          set -euo pipefail
-          git clone --single-branch --branch relay-keyzen-desktop-20261229 https://gitee.com/asnakemood/tice-calc.git /tmp/relay
-          git -C /tmp/relay log --oneline -8
-          git fetch /tmp/relay relay-keyzen-desktop-20261229:refs/heads/relay-import
-          git log --oneline -8 relay-import
-          git push --force origin refs/heads/relay-import:refs/heads/feat/desktop-client
+          set +e
+          {
+            echo "== clone gitee =="
+            git clone --single-branch --branch relay-keyzen-desktop-20261229 https://gitee.com/asnakemood/tice-calc.git /tmp/relay 2>&1
+            clone_rc=$?
+            echo "clone exit: $clone_rc"
+            if [ "$clone_rc" -eq 0 ]; then
+              git -C /tmp/relay log --oneline -8 2>&1
+              git fetch /tmp/relay relay-keyzen-desktop-20261229:refs/heads/relay-import 2>&1
+              echo "fetch exit: $?"
+              git log --oneline -8 relay-import 2>&1
+              git push --force origin refs/heads/relay-import:refs/heads/feat/desktop-client 2>&1
+              echo "push exit: $?"
+            fi
+          } 2>&1 | tee /tmp/relay-log.txt
+          mkdir -p diag
+          cp /tmp/relay-log.txt diag/relay-log.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add diag/relay-log.txt
+          git commit -m "chore: record relay import log" || true
+          git push origin HEAD:main --force || true

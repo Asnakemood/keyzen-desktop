@@ -49,8 +49,7 @@ browser.
 ```
 Cargo.toml             Cargo workspace (core + app)
 core/                  Rust protocol library, no dependencies
-  src/                 query, index, wkd, pgp, base64, sha, json, lib (safe API + C ABI)
-  include/             keyzen_core.h — optional C header for other clients
+  src/                 query, index, wkd, pgp, base64, sha, json, lib (safe Rust API)
   tests/fixtures/      public test keys
 app/                   Rust + Qt 6 / QML desktop client
   src/client.rs        blocking HTTP client for HKP / VKS / WKD
@@ -88,8 +87,9 @@ Requirements:
 - Qt 6.2 or newer with `Core`, `Gui`, `Qml`, `Quick` and `QuickControls2`
 - The QML modules `QtQuick`, `QtQuick.Window`, `QtQuick.Controls`,
   `QtQuick.Layouts` and `QtQuick.Dialogs`
-- A C++17 compiler and `pkg-config` (used only by the Qt build tooling inside
-  `qmetaobject`/`qttypes`)
+- A C++17 compiler and `pkg-config` (Qt's build tooling and the generated
+  `qmetaobject` bridge are compiled by the system toolchain; no C++ application
+  code is part of this repository)
 
 Linux (Debian / Ubuntu):
 

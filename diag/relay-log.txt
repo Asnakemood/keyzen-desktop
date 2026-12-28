@@ -1,0 +1,24 @@
+== clone gitee ==
+Cloning into '/tmp/relay'...
+clone exit: 0
+7256df1 ci: add build and commit checks
+2e47467 docs: add readme and contributing guide
+1705054 test(app): add protocol smoke tests against local http server
+e6afdab feat(app): add rust qt desktop client
+fb01280 feat(core): add hkp, wkd and openpgp primitives
+c6d5c85 chore: ignore rust and qt build output
+a00b284 Initial commit
+From /tmp/relay
+ * [new branch]      relay-keyzen-desktop-20261229 -> relay-import
+fetch exit: 0
+7256df1 ci: add build and commit checks
+2e47467 docs: add readme and contributing guide
+1705054 test(app): add protocol smoke tests against local http server
+e6afdab feat(app): add rust qt desktop client
+fb01280 feat(core): add hkp, wkd and openpgp primitives
+c6d5c85 chore: ignore rust and qt build output
+a00b284 Initial commit
+To https://github.com/Asnakemood/keyzen-desktop
+ ! [remote rejected] relay-import -> feat/desktop-client (refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission)
+error: failed to push some refs to 'https://github.com/Asnakemood/keyzen-desktop'
+push exit: 1

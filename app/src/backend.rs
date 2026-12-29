@@ -193,8 +193,15 @@ pub struct Backend {
         self.save_downloaded_internal(&path);
     }),
     cancel_download: qt_method!(fn cancel_download(&mut self) {
+        self.download_seq = self.download_seq.wrapping_add(1);
+        self.pending_download = None;
         self.download_state = "idle".into();
+        self.download_message = QString::default();
+        self.download_kind = "ok".into();
+        self.download_suggested = QString::default();
+        self.download_fpr = QString::default();
         self.download_changed();
+        self.set_status("Download cancelled.");
     }),
     test_connection: qt_method!(fn test_connection(&mut self, url: String) {
         self.run_connection_test(&url);
@@ -1083,8 +1090,14 @@ impl Backend {
             export_format: "armored".to_string(),
             history: self.settings.history.clone(),
         };
+        if let Err(error) = settings::save_to(&self.settings_path, &defaults) {
+            self.settings_notice = format!("Could not reset settings: {error}").into();
+            self.settings_notice_kind = "bad".into();
+            self.settings_notice_changed();
+            self.set_status("Could not reset settings.");
+            return;
+        }
         self.settings = defaults;
-        let _ = settings::save_to(&self.settings_path, &self.settings);
         self.server_url = self.settings.server_url.clone().into();
         self.server_host = client::host_of(&self.settings.server_url).into();
         self.theme_mode = "system".into();

@@ -135,7 +135,24 @@ pub fn save_to(path: &Path, data: &SettingsData) -> Result<(), String> {
     let json = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, json).map_err(|e| format!("Could not write settings: {e}"))?;
-    fs::rename(&tmp, path).map_err(|e| format!("Could not save settings: {e}"))
+    replace_file(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("Could not save settings: {e}")
+    })
+}
+
+#[cfg(not(target_os = "windows"))]
+fn replace_file(tmp: &Path, path: &Path) -> std::io::Result<()> {
+    fs::rename(tmp, path)
+}
+
+#[cfg(target_os = "windows")]
+fn replace_file(tmp: &Path, path: &Path) -> std::io::Result<()> {
+    // Windows does not always replace an existing destination with rename.
+    if path.exists() {
+        fs::remove_file(path)?;
+    }
+    fs::rename(tmp, path)
 }
 
 #[cfg(test)]
@@ -182,6 +199,19 @@ mod tests {
         let loaded = load_from(&path);
         assert_eq!(loaded.server_url, "http://127.0.0.1:8765");
         assert_eq!(loaded.history, vec!["keyzen"]);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn saving_replaces_an_existing_settings_file() {
+        let dir = std::env::temp_dir().join(format!("kz-settings-replace-{}", std::process::id()));
+        let path = dir.join("settings.json");
+        let mut data = SettingsData::default();
+        save_to(&path, &data).unwrap();
+        data.theme = "dark".into();
+        save_to(&path, &data).unwrap();
+        assert_eq!(load_from(&path).theme, "dark");
+        assert!(!path.with_extension("json.tmp").exists());
         let _ = fs::remove_dir_all(dir);
     }
 }

@@ -294,44 +294,59 @@ pub struct DownloadedKey {
     pub suggested_name: String,
 }
 
+fn inspected_fingerprint(armored: &str) -> Result<String, String> {
+    let info: Value = serde_json::from_str(&keyzen_core::inspect_key(armored))
+        .map_err(|_| "The downloaded data is not an OpenPGP public key.".to_string())?;
+    if info.get("ok").and_then(Value::as_bool) != Some(true) {
+        let detail = info
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("key inspection failed");
+        return Err(format!(
+            "The downloaded data is not an OpenPGP public key: {detail}."
+        ));
+    }
+    let keys = info
+        .get("keys")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    if keys.len() != 1 {
+        return Err("The server returned an unexpected number of keys.".to_string());
+    }
+    let fpr = keys[0]
+        .get("fpr")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_uppercase();
+    if fpr.is_empty() {
+        return Err("The downloaded key has no fingerprint.".to_string());
+    }
+    Ok(fpr)
+}
+
 fn finish_download(data: Vec<u8>, requested_fpr: &str, export_format: &str) -> Result<DownloadedKey, String> {
-    let armored = data
+    let requested = requested_fpr.to_ascii_uppercase();
+    let armored_input = data
         .windows(b"-----BEGIN PGP PUBLIC KEY BLOCK-----".len())
         .any(|w| w == b"-----BEGIN PGP PUBLIC KEY BLOCK-----");
-    let binary = export_format == "binary";
-    let payload: Vec<u8>;
-    let mut inspected_fpr = String::new();
 
-    if binary {
-        let raw = if armored {
-            dearmor_pgp(&data)
-        } else {
-            data.clone()
-        };
-        if raw.is_empty() {
-            return Err("The server returned an armored key that could not be decoded.".to_string());
-        }
-        payload = raw;
-    } else if armored {
+    let armored_text = if armored_input {
         let mut text = String::from_utf8_lossy(&data).trim().to_string();
         text.push('\n');
-        if let Ok(info) = serde_json::from_str::<Value>(&keyzen_core::inspect_key(&text)) {
-            if let Some(fpr) = info
-                .get("keys")
-                .and_then(Value::as_array)
-                .and_then(|keys| keys.first())
-                .and_then(|key| key.get("fpr"))
-                .and_then(Value::as_str)
-            {
-                inspected_fpr = fpr.to_string();
-            }
-        }
-        payload = text.into_bytes();
+        text
     } else {
-        let armored_result: Value = serde_json::from_str(&keyzen_core::armor_public_key_json(&data))
-            .map_err(|_| "The downloaded data is not an OpenPGP public key.".to_string())?;
+        let armored_result: Value =
+            serde_json::from_str(&keyzen_core::armor_public_key_json(&data))
+                .map_err(|_| "The downloaded data is not an OpenPGP public key.".to_string())?;
         if armored_result.get("ok").and_then(Value::as_bool) != Some(true) {
-            return Err("The downloaded data is not an OpenPGP public key.".to_string());
+            let detail = armored_result
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("key inspection failed");
+            return Err(format!(
+                "The downloaded data is not an OpenPGP public key: {detail}."
+            ));
         }
         let mut text = armored_result
             .get("armored")
@@ -339,19 +354,36 @@ fn finish_download(data: Vec<u8>, requested_fpr: &str, export_format: &str) -> R
             .unwrap_or("")
             .to_string();
         text.push('\n');
-        payload = text.into_bytes();
+        text
+    };
+
+    let inspected = inspected_fingerprint(&armored_text)?;
+    if inspected != requested {
+        return Err(format!(
+            "The server returned key {inspected} instead of the requested fingerprint {requested}."
+        ));
     }
 
-    let out_fpr = if inspected_fpr.is_empty() {
-        requested_fpr.to_string()
+    let binary = export_format == "binary";
+    let payload: Vec<u8> = if binary {
+        if armored_input {
+            let raw = dearmor_pgp(armored_text.as_bytes());
+            if raw.is_empty() {
+                return Err("The server returned an armored key that could not be decoded.".to_string());
+            }
+            raw
+        } else {
+            data
+        }
     } else {
-        inspected_fpr.to_ascii_uppercase()
+        armored_text.into_bytes()
     };
+
     let suffix = if binary { ".gpg" } else { ".asc" };
     Ok(DownloadedKey {
         payload,
-        suggested_name: format!("{}{}", out_fpr.to_ascii_uppercase(), suffix),
-        fpr: out_fpr,
+        suggested_name: format!("{}{}", inspected, suffix),
+        fpr: inspected,
         format: export_format.to_string(),
     })
 }
@@ -584,5 +616,37 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("BEGIN PGP PUBLIC KEY BLOCK"));
+        let garbage: Value =
+            serde_json::from_str(&keyzen_core::armor_public_key_json(b"not a key")).unwrap();
+        assert_eq!(garbage["ok"], false);
+        assert!(garbage["armored"].is_null());
+    }
+
+    #[test]
+    fn finish_download_validates_and_matches_fingerprint() {
+        const FPR: &str = "02B2E1117C4F3EA5A1888D17471E5C363F5A2934";
+        let armored = include_str!("../../core/tests/fixtures/ed25519.asc");
+        let raw = dearmor_pgp(armored.as_bytes());
+
+        assert!(finish_download(b"not a key".to_vec(), FPR, "armored").is_err());
+        assert!(finish_download(b"not a key".to_vec(), FPR, "binary").is_err());
+        let fake_armor = b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nAAAA\n-----END PGP PUBLIC KEY BLOCK-----\n";
+        assert!(finish_download(fake_armor.to_vec(), FPR, "armored").is_err());
+
+        let mismatch = finish_download(
+            armored.as_bytes().to_vec(),
+            "0000000000000000000000000000000000000000",
+            "armored",
+        )
+        .unwrap_err();
+        assert!(mismatch.contains("instead of the requested fingerprint"));
+
+        let ok = finish_download(armored.as_bytes().to_vec(), FPR, "armored").unwrap();
+        assert_eq!(ok.fpr, FPR);
+        assert!(String::from_utf8_lossy(&ok.payload).contains("BEGIN PGP PUBLIC KEY BLOCK"));
+
+        let binary = finish_download(raw.clone(), FPR, "binary").unwrap();
+        assert_eq!(binary.fpr, FPR);
+        assert_eq!(binary.payload, raw);
     }
 }

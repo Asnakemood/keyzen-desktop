@@ -151,6 +151,12 @@ pub fn armor_public_key(data: &[u8]) -> String {
     out
 }
 
+/// Check that raw bytes are a complete OpenPGP public key before armoring.
+pub(crate) fn validate_public_key_bytes(data: &[u8]) -> Result<(), String> {
+    parse_keys(data)?;
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Packet framing
 // ---------------------------------------------------------------------------

@@ -34,6 +34,9 @@ pub fn inspect_key(armored: &str) -> String {
 }
 
 pub fn armor_public_key_json(data: &[u8]) -> String {
+    if let Err(error) = pgp::validate_public_key_bytes(data) {
+        return json::error(&format!("not an OpenPGP public key: {error}"));
+    }
     let armored = pgp::armor_public_key(data);
     format!("{{\"ok\":true,\"armored\":{}}}", json::string(&armored))
 }
@@ -70,5 +73,12 @@ mod tests {
     fn invalid_wkd_email_returns_error() {
         let out = wkd_hash("not-an-email");
         assert!(out.contains("\"ok\":false"));
+    }
+
+    #[test]
+    fn armor_rejects_arbitrary_bytes() {
+        let out = armor_public_key_json(b"not an openpgp public key");
+        assert!(out.contains("\"ok\":false"));
+        assert!(!out.contains("BEGIN PGP PUBLIC KEY BLOCK"));
     }
 }
